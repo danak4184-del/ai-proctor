@@ -2,33 +2,41 @@
 # =============================================================
 #  Локальний сервер AI Proctor
 #
-#  Замінює `python3 -m http.server 8000` і додає три речі:
+#  Замінює `python3 -m http.server 8000` і додає чотири речі:
 #    1. Посередник до OpenAI: ключ лежить у файлі .env на цьому комп'ютері
 #       і НІКОЛИ не потрапляє в браузер учня.
 #    2. Облік використання: скільки токенів витрачено і скільки це коштує.
 #    3. Адмін-сторінку (admin.html) з паролем і перемикачем ШІ.
+#    4. Історію здач: хто, який тест, коли і з яким ризик-балом.
 #
 #  Лише стандартна бібліотека Python — нічого встановлювати не треба.
 #  Запуск:  python3 server.py
 # =============================================================
 
 import hmac
+import html
 import json
 import os
+import re
 import ssl
 import sys
 import threading
 import urllib.error
 import urllib.request
 import posixpath
-from datetime import datetime
+from datetime import datetime, timedelta
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(ROOT, "data")                 # тут лежать облік і налаштування
 USAGE_FILE = os.path.join(DATA_DIR, "ai-usage.json")
 SETTINGS_FILE = os.path.join(DATA_DIR, "ai-settings.json")
+RESULTS_FILE = os.path.join(DATA_DIR, "results.json")        # історія здач (містить імена учнів)
+TITLES_FILE = os.path.join(DATA_DIR, "form-titles.json")     # назви Google Forms
+
+RESULTS_KEEP_DAYS = 180   # через скільки днів результати видаляються самі (так само в cloud/worker.js)
+RESULTS_SHOWN = 500       # скільки останніх здач показувати в адмінці
 
 HOST = "127.0.0.1"   # лише цей комп'ютер: камера все одно працює тільки на localhost
 PORT = 8000
@@ -214,6 +222,114 @@ def usage_report():
     }
 
 
+# ---------- Історія здач ----------
+
+def clean_text(value, limit):
+    return re.sub(r"\s+", " ", str(value or "")).strip()[:limit]
+
+
+def to_number(value, default=0):
+    try:
+        return max(0, min(1_000_000, round(float(value))))
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
+def clean_result(body):
+    """Перевірити результат зі сторінки учня. Беремо лише відомі поля; None — дані некоректні."""
+    if not re.fullmatch(r"[0-9a-f-]{36}", str(body.get("id"))):
+        return None
+    student = clean_text(body.get("student"), 100)
+    score = body.get("score")
+    if not student or isinstance(score, bool) or not isinstance(score, (int, float)) or not 0 <= score <= 100:
+        return None
+
+    form = "demo"
+    if body.get("form") != "demo":
+        try:
+            u = urlsplit(str(body.get("form")))
+        except ValueError:
+            return None
+        if u.scheme not in ("http", "https") or not u.netloc:
+            return None
+        form = f"{u.scheme}://{u.netloc}{u.path}"   # без параметрів: у них буває ім'я чи пошта
+        if len(form) > 500:
+            return None
+
+    reasons = body.get("reasons")
+    reasons = [r for r in reasons[:12] if isinstance(r, dict)] if isinstance(reasons, list) else []
+    return {
+        "id": body["id"],
+        "student": student,
+        "form": form,
+        "durationSec": min(86400, to_number(body.get("durationSec"))),
+        "score": round(score),
+        "reasons": [{"label": clean_text(r.get("label"), 60), "count": max(1, to_number(r.get("count"), 1))}
+                    for r in reasons if clean_text(r.get("label"), 60)],
+    }
+
+
+def save_result(result):
+    oldest = (datetime.now() - timedelta(days=RESULTS_KEEP_DAYS)).isoformat(timespec="seconds")
+    with lock:
+        results = [r for r in read_json(RESULTS_FILE, []) if r["time"] >= oldest]
+        # Повторна спроба після обриву зв'язку: результат уже є, дубля не робимо.
+        if not any(r["id"] == result["id"] for r in results):
+            results.append({**result, "time": datetime.now().isoformat(timespec="seconds"), "aiScore": None})
+        write_json(RESULTS_FILE, results)
+
+
+def set_ai_score(result_id, verdict):
+    """Дописати оцінку ШІ до збереженого результату цього учня."""
+    score = verdict.get("score") if isinstance(verdict, dict) else None
+    if isinstance(score, bool) or not isinstance(score, (int, float)):
+        return
+    with lock:
+        results = read_json(RESULTS_FILE, [])
+        for r in results:
+            if r["id"] == result_id:
+                r["aiScore"] = round(max(0, min(100, score)))
+                write_json(RESULTS_FILE, results)
+                return
+
+
+def delete_results(result_id=None):
+    """Видалити один результат або (без id) усі. Повертає, скільки видалено."""
+    with lock:
+        results = read_json(RESULTS_FILE, [])
+        left = [r for r in results if result_id is not None and r["id"] != result_id]
+        write_json(RESULTS_FILE, left)
+    return len(results) - len(left)
+
+
+GOOGLE_FORM = re.compile(r"https://(docs\.google\.com/forms/d/(e/)?[\w-]+/viewform|forms\.gle/[\w-]+)", re.ASCII)
+
+
+def fetch_form_title(url):
+    """Дізнатися назву Google Form з її публічної сторінки. "" — не вдалося."""
+    try:
+        with urllib.request.urlopen(url, timeout=5, context=ssl.create_default_context()) as resp:
+            page = resp.read(2_000_000).decode("utf-8", "replace")
+    except (OSError, ValueError):
+        return ""
+    m = re.search(r'<meta property="og:title" content="([^"]*)"', page)
+    return clean_text(html.unescape(m.group(1)), 150) if m else ""
+
+
+def results_report():
+    results = read_json(RESULTS_FILE, [])
+    rows = sorted(results, key=lambda r: r["time"], reverse=True)[:RESULTS_SHOWN]
+    # Назви форм: запитуємо в Google один раз і запам'ятовуємо.
+    titles = read_json(TITLES_FILE, {})
+    unknown = [f for f in dict.fromkeys(r["form"] for r in rows) if GOOGLE_FORM.fullmatch(f) and not titles.get(f)]
+    for form in unknown[:10]:
+        titles[form] = fetch_form_title(form)
+    if unknown:
+        with lock:
+            write_json(TITLES_FILE, {f: t for f, t in titles.items() if t})
+    return {"total": len(results), "results": [{**r, "formTitle": titles.get(r["form"], "")} for r in rows]}
+
+
 # ---------- HTTP ----------
 
 class Handler(SimpleHTTPRequestHandler):
@@ -258,11 +374,16 @@ class Handler(SimpleHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if path == "/api/settings":
             # Сторінці учня достатньо знати, чи увімкнено ШІ.
-            return self.send_json(200, {"aiEnabled": bool(get_settings().get("aiEnabled") and API_KEY), "model": MODEL})
+            return self.send_json(200, {"aiEnabled": bool(get_settings().get("aiEnabled") and API_KEY), "model": MODEL,
+                                        "saveResults": True})
         if path == "/api/admin/usage":
             if not self.is_admin():
                 return self.send_json(401, {"error": "Невірний пароль"})
             return self.send_json(200, usage_report())
+        if path == "/api/admin/results":
+            if not self.is_admin():
+                return self.send_json(401, {"error": "Невірний пароль"})
+            return self.send_json(200, results_report())
         if is_blocked(path):
             return self.send_error(404)
         return super().do_GET()
@@ -292,14 +413,33 @@ class Handler(SimpleHTTPRequestHandler):
                 write_json(SETTINGS_FILE, settings)
             return self.send_json(200, settings)
 
+        if path == "/api/admin/results/delete":
+            if not self.is_admin():
+                return self.send_json(401, {"error": "Невірний пароль"})
+            body = self.read_body(10_000)
+            if isinstance(body, dict) and body.get("all") is True:
+                return self.send_json(200, {"deleted": delete_results()})
+            if not isinstance(body, dict) or not isinstance(body.get("id"), str):
+                return self.send_json(400, {"error": "Очікую id або all"})
+            return self.send_json(200, {"deleted": delete_results(body["id"])})
+
+        if path == "/api/results":
+            body = self.read_body(10_000)
+            result = clean_result(body) if isinstance(body, dict) else None
+            if result is None:
+                return self.send_json(400, {"error": "Некоректні дані"})
+            save_result(result)
+            return self.send_json(200, {"saved": True})
+
         if path == "/api/ai/analyze":
             if not API_KEY:
                 return self.send_json(503, {"error": "Ключ OpenAI не налаштовано (файл .env)"})
             if not get_settings().get("aiEnabled"):
                 return self.send_json(403, {"error": "Аналіз ШІ вимкнено в адмінці"})
             payload = self.read_body()
-            if payload is None:
+            if not isinstance(payload, dict):
                 return self.send_json(400, {"error": "Некоректні дані"})
+            result_id = payload.pop("resultId", None)   # потрібен лише нам, до OpenAI не йде
             try:
                 verdict, usage = call_openai(payload)
             except urllib.error.HTTPError as e:
@@ -321,6 +461,7 @@ class Handler(SimpleHTTPRequestHandler):
                 sys.stderr.write(f"Незрозуміла відповідь OpenAI: {e}\n")
                 return self.send_json(502, {"error": "Незрозуміла відповідь ШІ"})
             record_usage(usage)
+            set_ai_score(result_id, verdict)
             return self.send_json(200, {"verdict": verdict, "usage": usage})
 
         return self.send_error(404)

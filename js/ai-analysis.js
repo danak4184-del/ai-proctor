@@ -13,19 +13,10 @@ const AiAnalysis = {
   enabled: false,
   model: "",
 
-  // Дізнатися в сервера, чи увімкнено ШІ. Якщо сервер звичайний
-  // (python3 -m http.server) — відповіді немає, і ШІ просто вимкнено.
-  async init() {
-    if (!CONFIG.AI_ANALYSIS) return false;
-    try {
-      const res = await fetch("/api/settings", { cache: "no-store" });
-      if (!res.ok) return false;
-      const data = await res.json();
-      this.enabled = !!data.aiEnabled;
-      this.model = data.model || "";
-    } catch {
-      this.enabled = false;
-    }
+  // settings — відповідь сервера /api/settings (див. app.js).
+  init(settings) {
+    this.enabled = CONFIG.AI_ANALYSIS && !!settings.aiEnabled;
+    this.model = settings.model || "";
     return this.enabled;
   },
 
@@ -41,6 +32,7 @@ const AiAnalysis = {
     });
 
     return {
+      resultId: Results.id,   // щоб сервер дописав оцінку ШІ в історію; до OpenAI не йде
       durationSec: Math.round(Logger.elapsed() / 1000),
       systemScore: {
         score: risk.score,

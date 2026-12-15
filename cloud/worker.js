@@ -5,6 +5,7 @@
 //    1. Посередник до OpenAI: ключ лежить у секретах Cloudflare, не в браузері.
 //    2. Облік токенів і вартості.
 //    3. Адмінка з паролем і перемикачем ШІ.
+//    4. Історія здач: хто, який тест, коли і з яким ризик-балом.
 //  Файли сайту (index.html, js, css) Cloudflare віддає сам, без цього коду.
 //
 //  В інтернеті сторінку може відкрити будь-хто, тому тут є обмеження LIMITS,
@@ -14,6 +15,7 @@
 // =============================================================
 
 const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 
 const LIMITS = {
   // Запитів до ШІ з однієї IP-адреси за годину. Увесь клас у школі часто має
@@ -25,11 +27,19 @@ const LIMITS = {
   AI_USD_PER_DAY: 0.5,
   // Найбільший розмір журналу подій (байтів).
   AI_BODY_BYTES: 150_000,
+  // Збережених результатів: з однієї мережі за годину і від усіх за добу.
+  RESULTS_PER_IP: { max: 100, windowMs: HOUR },
+  RESULTS_TOTAL: { max: 1000, windowMs: DAY },
   // Невдалих спроб пароля з однієї адреси за 15 хвилин.
   LOGIN_PER_IP: { max: 10, windowMs: HOUR / 4 },
   // Коротший пароль адмінки в інтернеті не приймаємо.
   MIN_PASSWORD: 12,
 };
+
+// Через скільки днів результати учнів видаляються самі (так само в server.py і в згоді в index.html).
+const RESULTS_KEEP_DAYS = 180;
+// Скільки останніх здач показувати в адмінці.
+const RESULTS_SHOWN = 500;
 
 // Ціни OpenAI у доларах за 1 мільйон токенів.
 const PRICES = {
@@ -76,8 +86,8 @@ function json(status, obj) {
 }
 
 // Час за Києвом у вигляді 2026-12-15T14:30:00.
-function kyivTime() {
-  return new Date().toLocaleString("sv-SE", { timeZone: "Europe/Kyiv" }).replace(" ", "T");
+function kyivTime(ms = Date.now()) {
+  return new Date(ms).toLocaleString("sv-SE", { timeZone: "Europe/Kyiv" }).replace(" ", "T");
 }
 
 function costUsd(model, input, cached, output) {
@@ -110,6 +120,62 @@ async function samePassword(a, b) {
   return diff === 0;
 }
 
+// ---------- Результати учнів ----------
+
+const cleanText = (v, max) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+
+// Перевірити результат зі сторінки учня. Беремо лише відомі поля; null — дані некоректні.
+// (Журнал формує браузер учня, тож довіряти цим даним повністю не можна.)
+function cleanResult(body) {
+  if (!/^[0-9a-f-]{36}$/.test(body.id)) return null;
+  const student = cleanText(body.student, 100);
+  if (!student || !Number.isFinite(body.score) || body.score < 0 || body.score > 100) return null;
+
+  let form = "demo";
+  if (body.form !== "demo") {
+    try {
+      const u = new URL(body.form);
+      if (!/^https?:$/.test(u.protocol)) return null;
+      form = u.origin + u.pathname;   // без параметрів: у них буває ім'я чи пошта
+    } catch {
+      return null;
+    }
+    if (form.length > 500) return null;
+  }
+  const reasons = (Array.isArray(body.reasons) ? body.reasons : []).slice(0, 12)
+    .map((r) => ({ label: cleanText(r?.label, 60), count: Math.max(1, Math.round(Number(r?.count)) || 1) }))
+    .filter((r) => r.label);
+  return {
+    id: body.id,
+    student,
+    form,
+    durationSec: Math.min(86400, Math.max(0, Math.round(Number(body.durationSec)) || 0)),
+    score: Math.round(body.score),
+    reasons,
+  };
+}
+
+const GOOGLE_FORM = /^https:\/\/(docs\.google\.com\/forms\/d\/(e\/)?[\w-]+\/viewform|forms\.gle\/[\w-]+)$/;
+
+// Дізнатися назву Google Form з її публічної сторінки. "" — не вдалося.
+async function fetchFormTitle(url) {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+    if (!res.ok) return "";
+    const m = (await res.text()).match(/<meta property="og:title" content="([^"]*)"/);
+    if (!m) return "";
+    const named = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">" };
+    const text = m[1].replace(/&(#x[\da-f]+|#\d+|\w+);/gi, (all, e) => {
+      if (e[0] !== "#") return named[e] ?? all;
+      const code = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return code <= 0x10ffff ? String.fromCodePoint(code) : all;
+    });
+    return cleanText(text, 150);
+  } catch {
+    return "";
+  }
+}
+
 const EMPTY_DAY = { requests: 0, errors: 0, inputTokens: 0, cachedTokens: 0, outputTokens: 0, costUsd: 0 };
 
 // ---------- Сховище і логіка API ----------
@@ -134,15 +200,18 @@ export class Store {
     }
 
     if (route === "GET /api/settings") {
-      return json(200, { aiEnabled: (await this.aiEnabled()) && !!this.env.OPENAI_API_KEY, model: this.model });
+      return json(200, { aiEnabled: (await this.aiEnabled()) && !!this.env.OPENAI_API_KEY, model: this.model, saveResults: true });
     }
     if (route === "POST /api/ai/analyze") return this.analyze(request);
+    if (route === "POST /api/results") return this.saveResult(request);
 
-    if (route === "GET /api/admin/usage" || route === "POST /api/admin/settings") {
-      const denied = await this.checkAdmin(request);
-      if (denied) return denied;
-      return request.method === "GET" ? json(200, await this.usageReport()) : this.saveSettings(request);
-    }
+    const admin = {
+      "GET /api/admin/usage": async () => json(200, await this.usageReport()),
+      "POST /api/admin/settings": () => this.saveSettings(request),
+      "GET /api/admin/results": () => this.listResults(),
+      "POST /api/admin/results/delete": () => this.deleteResults(request),
+    }[route];
+    if (admin) return (await this.checkAdmin(request)) || admin();
     return json(404, { error: "Немає такої адреси" });
   }
 
@@ -166,14 +235,23 @@ export class Store {
     if (!rec || rec.until <= now) {
       rec = { count: 0, until: now + windowMs };
       // alarm() прибере застарілі адреси, навіть якщо сайтом більше ніхто не користується.
-      if ((await this.db.getAlarm()) === null) await this.db.setAlarm(now + HOUR);
+      const next = await this.db.getAlarm();
+      if (next === null || next > now + HOUR) await this.db.setAlarm(now + HOUR);
     }
     rec.count += 1;
     await this.db.put(key, rec);
   }
 
+  // Прибирання: застарілі IP-адреси і результати, старші за RESULTS_KEEP_DAYS.
   async alarm() {
     const now = Date.now();
+    const oldest = kyivTime(now - RESULTS_KEEP_DAYS * DAY);
+    const results = await this.db.list({ prefix: "res:" });
+    let kept = 0;
+    for (const [key, r] of results) {
+      if (r.time < oldest) await this.db.delete(key);
+      else kept += 1;
+    }
     const all = await this.db.list({ prefix: "ip:" });
     let left = 0;
     for (const [key, rec] of all) {
@@ -181,6 +259,7 @@ export class Store {
       else left += 1;
     }
     if (left) await this.db.setAlarm(now + HOUR);
+    else if (kept) await this.db.setAlarm(now + DAY);
   }
 
   // ---------- Адмінка ----------
@@ -225,6 +304,59 @@ export class Store {
       days,
       recent: (await this.db.get("recent")) || [],
     };
+  }
+
+  // ---------- Історія здач ----------
+
+  async saveResult(request) {
+    const body = await readBody(request, 10_000);
+    const result = body && cleanResult(body);
+    if (!result) return json(400, { error: "Некоректні дані" });
+
+    const key = `res:${result.id}`;
+    // Повторна спроба після обриву зв'язку: результат уже є, дубля не робимо.
+    if (await this.db.get(key)) return json(200, { saved: true });
+
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    if ((await this.ipCount("results", ip)) >= LIMITS.RESULTS_PER_IP.max
+      || (await this.ipCount("results-all", "*")) >= LIMITS.RESULTS_TOTAL.max) {
+      return json(429, { error: "Забагато результатів за короткий час" });
+    }
+    await this.ipAdd("results", ip, LIMITS.RESULTS_PER_IP.windowMs);
+    await this.ipAdd("results-all", "*", LIMITS.RESULTS_TOTAL.windowMs);
+    await this.db.put(key, { ...result, time: kyivTime(), aiScore: null });   // час — серверний, не учня
+    return json(200, { saved: true });
+  }
+
+  async listResults() {
+    const all = [...(await this.db.list({ prefix: "res:" })).values()];
+    const rows = all.sort((a, b) => (a.time < b.time ? 1 : -1)).slice(0, RESULTS_SHOWN);
+
+    // Назви форм: запитуємо в Google один раз і запам'ятовуємо (невдачу — на добу).
+    const titles = {};
+    const unknown = [];
+    for (const form of new Set(rows.map((r) => r.form))) {
+      if (!GOOGLE_FORM.test(form)) continue;
+      const saved = await this.db.get(`form:${form}`);
+      if (saved && (saved.title || saved.at > Date.now() - DAY)) titles[form] = saved.title;
+      else unknown.push(form);
+    }
+    await Promise.all(unknown.slice(0, 10).map(async (form) => {
+      titles[form] = await fetchFormTitle(form);
+      await this.db.put(`form:${form}`, { title: titles[form], at: Date.now() });
+    }));
+    return json(200, { total: all.length, results: rows.map((r) => ({ ...r, formTitle: titles[r.form] || "" })) });
+  }
+
+  async deleteResults(request) {
+    const body = await readBody(request, 10_000);
+    if (body?.all === true) {
+      const keys = [...(await this.db.list({ prefix: "res:" })).keys()];
+      for (const key of keys) await this.db.delete(key);
+      return json(200, { deleted: keys.length });
+    }
+    if (typeof body?.id !== "string") return json(400, { error: "Очікую id або all" });
+    return json(200, { deleted: (await this.db.delete(`res:${body.id}`)) ? 1 : 0 });
   }
 
   // ---------- Аналіз ШІ ----------
@@ -295,6 +427,14 @@ export class Store {
       message = "Немає зв'язку з OpenAI";
     }
     await this.recordUsage(day, usage);
+
+    // Дописати оцінку ШІ до збереженого результату цього учня.
+    const score = Number(verdict?.score);
+    if (verdict && Number.isFinite(score) && typeof payload.resultId === "string") {
+      const key = `res:${payload.resultId}`;
+      const result = await this.db.get(key);
+      if (result) await this.db.put(key, { ...result, aiScore: Math.round(Math.max(0, Math.min(100, score))) });
+    }
 
     return verdict ? json(200, { verdict, usage }) : json(502, { error: message });
   }

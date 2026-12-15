@@ -108,8 +108,18 @@ $("student-name").addEventListener("input", updateStartButton);
 
 $("btn-start").addEventListener("click", startExam);
 
-// Чи увімкнено покращений аналіз ШІ — від цього залежить текст згоди.
-AiAnalysis.init().then((on) => { $("consent-ai").hidden = !on; });
+// Що вміє сервер: зберігати результати, аналіз ШІ. Від цього залежить текст згоди.
+// Якщо сервер звичайний (python3 -m http.server) — відповіді немає, і все це вимкнено.
+async function loadServerSettings() {
+  let settings = {};
+  try {
+    const res = await fetch("/api/settings", { cache: "no-store" });
+    if (res.ok) settings = await res.json();
+  } catch { /* без сервера тест теж працює */ }
+  $("consent-results").hidden = !Results.init(settings);
+  $("consent-ai").hidden = !AiAnalysis.init(settings);
+}
+loadServerSettings();
 
 async function startExam() {
   showError("");
@@ -418,8 +428,44 @@ function renderSummary() {
   Logger.events.forEach((e) => renderEvent(e, list, false));
   $("events-count").textContent = Logger.events.length;
 
-  renderAi(risk);
+  // Спершу результат, потім ШІ: його оцінка дописується до збереженого результату.
+  // Поки ШІ аналізує, вкладку закривати не можна — інакше його оцінка не дійде до вчителя.
+  sendResult().then(() => renderAi(risk)).then(() => {
+    if ($("send-status").classList.contains("ok")) $("send-status").textContent = SENT_TEXT;
+  });
 }
+
+// ---------- Надсилання результату вчителю ----------
+
+const SENT_TEXT = "✓ Результат надіслано вчителю. Сторінку можна закрити.";
+
+async function sendResult() {
+  const status = $("send-status");
+  const retry = $("btn-resend");
+  retry.hidden = true;
+  if (!Results.enabled) {
+    status.textContent = "Завантажте звіт і передайте його вчителю.";
+    return;
+  }
+  // Тривалість і бал фіксуємо один раз, щоб повторна спроба їх не змінила.
+  state.result = state.result || Results.buildPayload(state.studentName, state.formUrl, state.risk);
+  status.className = "send-status";
+  status.textContent = "Надсилаємо результат учителю…";
+  try {
+    await Results.send(state.result);
+    status.classList.add("ok");
+    status.textContent = AiAnalysis.enabled && !state.ai
+      ? "✓ Результат надіслано вчителю. Не закривайте сторінку, доки ШІ завершує аналіз."
+      : SENT_TEXT;
+  } catch (e) {
+    console.error("Результат не надіслано", e);
+    status.classList.add("bad");
+    status.textContent = `Не вдалося надіслати результат: ${e.message}. Спробуйте ще раз або завантажте звіт і передайте вчителю.`;
+    retry.hidden = false;
+  }
+}
+
+$("btn-resend").addEventListener("click", sendResult);
 
 // ---------- Висновок ШІ (OpenAI) ----------
 

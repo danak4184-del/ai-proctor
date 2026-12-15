@@ -90,6 +90,7 @@ h3 { font-size: 14px; margin: 16px 0 6px; text-transform: uppercase; letter-spac
 .btn:hover { background: #f2f4f7; }
 .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
 .btn.primary:hover { background: #255fd1; }
+.btn[hidden] { display: none; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 
 /* ---------- Екран тесту ---------- */
@@ -385,3 +386,28 @@ body.admin #screen-login, body.admin #screen-panel {
 .switch-row input:checked + .switch { background: var(--primary); }
 .switch-row input:checked + .switch::after { transform: translateX(20px); }
 .switch-row input:focus-visible + .switch { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* ---------- Історія здач ---------- */
+.panel-card { max-width: 1040px; }
+.table-scroll { overflow-x: auto; }
+.history { width: 100%; border-collapse: collapse; font-size: 14px; }
+.history th, .history td { text-align: left; vertical-align: top; padding: 9px 8px; border-bottom: 1px solid var(--border); }
+.history th { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.history .nowrap { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.history .student { font-weight: 600; min-width: 120px; overflow-wrap: anywhere; }
+.history .form-name { min-width: 130px; max-width: 240px; overflow-wrap: anywhere; }
+.history a { color: var(--primary); }
+.level {
+  display: inline-block; margin-right: 8px; padding: 1px 9px;
+  border-radius: 999px; font-weight: 600; white-space: nowrap;
+  background: #eef7f1; color: #17703e;
+}
+.level.medium { background: #fdf5e3; color: #8a5d00; }
+.level.high { background: #fdecec; color: #b02a2a; }
+.btn-delete { border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+.btn-delete:hover { background: #fdecec; color: var(--danger); }
+.btn.danger { width: auto; color: var(--danger); }
+
+.send-status { margin: 12px 0 8px; padding: 10px 14px; border-radius: 8px; background: #f8f9fb; border: 1px solid var(--border); }
+.send-status.ok { background: #eef7f1; border-color: #bfe3cd; }
+.send-status.bad { background: #fdecec; border-color: #f3c2c2; }

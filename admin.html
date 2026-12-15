@@ -34,6 +34,18 @@
         </div>
       </div>
 
+      <h3>Історія здач</h3>
+      <p class="muted small" id="h-note"></p>
+      <div class="table-scroll">
+        <table class="history">
+          <thead><tr><th>Коли здав</th><th>Учень</th><th>Тест</th><th>Результат</th><th>Оцінка ШІ</th><th></th></tr></thead>
+          <tbody id="t-history"></tbody>
+        </table>
+      </div>
+      <p class="muted small">Бал — підказка, а не вирок: його рахує браузер учня, і система може помилятися.
+        Остаточне рішення за вчителем. Записи видаляються самі через 180 днів.</p>
+      <button class="btn danger" id="btn-clear" type="button" hidden>Видалити всю історію</button>
+
       <h3>Налаштування</h3>
       <label class="switch-row">
         <input type="checkbox" id="ai-toggle">
@@ -42,7 +54,7 @@
           <b>Покращене визначення через OpenAI</b><br>
           <span class="muted small">Увімкнено: після тесту журнал подій (без імені, відео і звуку) надсилається до
             <span id="model-name">моделі</span>, і вчитель бачить другу думку ШІ з поясненням.
-            Вимкнено: лише власний метод системи (MediaPipe + мікрофон + ризик-бал), нічого нікуди не надсилається.</span>
+            Вимкнено: лише власний метод системи (MediaPipe + мікрофон + ризик-бал), до OpenAI нічого не надсилається.</span>
         </span>
       </label>
       <p id="key-warning" class="error" hidden>Ключ OpenAI не знайдено (файл .env або секрети Cloudflare) — ШІ працювати не буде.</p>
@@ -73,6 +85,7 @@
     </div>
   </section>
 
+  <script src="js/config.js"></script>
   <script src="js/admin.js"></script>
 </body>
 </html>

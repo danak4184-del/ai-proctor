@@ -34,6 +34,8 @@
           <li>Відео і звук <b>не записуються і нікуди не надсилаються</b> — вони обробляються лише у вашому браузері.</li>
           <li>Фіксуються події: тривалий погляд поза екраном, розмова в кімнаті, відсутність обличчя чи друга людина в кадрі, вихід з повноекранного режиму, перехід на іншу вкладку чи програму, вимкнення камери.</li>
           <li>Система лише <b>позначає</b> підозрілі моменти. Рішення завжди приймає вчитель.</li>
+          <li id="consent-results" hidden>Після тесту на сервері сайту <b>зберігаються для вчителя</b> ваше ім'я, посилання на тест,
+            час, ризик-бал і перелік зафіксованих порушень. Вчитель може їх видалити, а через 180 днів вони видаляються самі.</li>
           <li id="consent-ai" hidden>Після тесту <b>текстовий журнал подій</b> (без вашого імені, відео і звуку)
             надсилається до сервісу OpenAI, щоб штучний інтелект допоміг учителю оцінити результати.</li>
         </ul>
@@ -118,6 +120,9 @@
       <h1>Тест завершено</h1>
       <p class="muted" id="finish-meta"></p>
 
+      <p id="send-status" class="send-status" role="status"></p>
+      <button id="btn-resend" class="btn" hidden>Надіслати ще раз</button>
+
       <div class="risk-hero" id="risk-hero">
         <div class="risk-score"><b id="risk-score">0</b><span>з 100</span></div>
         <div class="risk-text">
@@ -163,7 +168,6 @@
       </details>
 
       <button id="btn-download" class="btn primary">Завантажити звіт (JSON)</button>
-      <p class="muted small">На наступних етапах звіт надсилатиметься вчителю автоматично.</p>
     </div>
   </section>
 
@@ -177,6 +181,7 @@
   <script src="js/calibration.js"></script>
   <script src="js/risk.js"></script>
   <script src="js/timeline.js"></script>
+  <script src="js/results.js"></script>
   <script src="js/ai-analysis.js"></script>
   <script src="js/app.js"></script>
 </body>

@@ -1,5 +1,5 @@
 // =============================================================
-//  Адмінка: використання токенів OpenAI, вартість і перемикач ШІ.
+//  Адмінка: історія здач, використання токенів OpenAI, вартість і перемикач ШІ.
 //  Усі дані бере з сервера за паролем: server.py на комп'ютері або cloud/worker.js в інтернеті.
 // =============================================================
 
@@ -87,9 +87,100 @@ function render(d) {
     "Ще не було жодного запиту.");
 }
 
+// ---------- Історія здач ----------
+
+// Межі рівнів — ті самі, що й на сторінці учня (js/config.js).
+function verdictFor(score) {
+  if (score >= CONFIG.RISK_HIGH) return { level: "high", text: "Ймовірно, списував" };
+  if (score >= CONFIG.RISK_MEDIUM) return { level: "medium", text: "Є підозри" };
+  return { level: "low", text: "Ознак списування немає" };
+}
+
+function formatDuration(sec) {
+  return sec < 60 ? `${sec} с` : `${Math.round(sec / 60)} хв`;
+}
+
+// Створити елемент з текстом (textContent — щоб ім'я учня не могло виконатись як HTML).
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function formCell(r) {
+  if (r.form === "demo") return el("span", "muted", "Демо-тест");
+  const a = el("a", "", r.formTitle || r.form.replace(/^https?:\/\//, ""));
+  // Сервер пропускає лише http/https, але перевіряємо ще раз: посилання прийшло від учня.
+  if (/^https?:\/\//.test(r.form)) a.href = r.form;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  a.title = r.form;
+  return a;
+}
+
+function renderHistory(data) {
+  const tbody = $("t-history");
+  tbody.innerHTML = "";
+  $("btn-clear").hidden = !data.results.length;
+  $("h-note").textContent = !data.results.length ? "Ще ніхто не здавав тест."
+    : data.total > data.results.length ? `Показано останні ${num(data.results.length)} із ${num(data.total)}.`
+    : `Усього здач: ${num(data.total)}.`;
+
+  data.results.forEach((r) => {
+    const tr = el("tr");
+    const [date, time] = r.time.split("T");
+
+    const when = el("td", "nowrap", `${date.split("-").reverse().join(".")} ${time.slice(0, 5)}`);
+    when.append(el("div", "muted small", `тривалість ${formatDuration(r.durationSec)}`));
+
+    const form = el("td", "form-name");
+    form.append(formCell(r));
+
+    const v = verdictFor(r.score);
+    const result = el("td");
+    result.append(el("span", `level ${v.level}`, `${r.score} зі 100`), el("b", "", v.text));
+    if (r.reasons.length) {
+      result.append(el("div", "muted small", r.reasons.map((x) => `${x.label} ×${x.count}`).join(", ")));
+    }
+
+    const ai = el("td");
+    if (r.aiScore === null) ai.append(el("span", "muted", "—"));
+    else ai.append(el("span", `level ${verdictFor(r.aiScore).level}`, `${r.aiScore} зі 100`));
+
+    const del = el("button", "btn-delete", "✕");
+    del.type = "button";
+    del.title = "Видалити запис";
+    del.setAttribute("aria-label", `Видалити запис: ${r.student}`);
+    del.addEventListener("click", () => deleteResults({ id: r.id }, `Видалити запис «${r.student}»?`));
+    const delCell = el("td");
+    delCell.append(del);
+
+    tr.append(when, el("td", "student", r.student), form, result, ai, delCell);
+    tbody.append(tr);
+  });
+}
+
+async function deleteResults(what, question) {
+  if (!confirm(`${question}\n\nВідновити буде неможливо.`)) return;
+  try {
+    await api("/api/admin/results/delete", { method: "POST", body: JSON.stringify(what) });
+    renderHistory(await api("/api/admin/results"));
+  } catch (e) {
+    alert("Не вдалося видалити: " + e.message);
+  }
+}
+
+$("btn-clear").addEventListener("click", () => deleteResults({ all: true }, "Видалити ВСЮ історію здач?"));
+
+// ---------- Завантаження ----------
+
 async function load() {
   try {
-    render(await api("/api/admin/usage"));
+    const usage = await api("/api/admin/usage");
+    const history = await api("/api/admin/results");
+    render(usage);
+    renderHistory(history);
     showScreen("screen-panel");
   } catch (e) {
     if (e.auth) {
