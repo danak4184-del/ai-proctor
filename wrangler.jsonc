@@ -1,0 +1,26 @@
+{
+  // Налаштування публікації в Cloudflare Workers (інструкція — DEPLOY.md).
+  // Назва має збігатися з назвою Worker у кабінеті Cloudflare.
+  "name": "ai-proctor",
+  "main": "cloud/worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+
+  // Файли сайту. Які саме файли публікуються — вирішує .assetsignore.
+  // Код worker.js запускається лише для адрес /api/*.
+  "assets": {
+    "directory": ".",
+    "run_worker_first": ["/api/*"]
+  },
+
+  // Маленьке сховище: перемикач ШІ, облік токенів, лічильники обмежень.
+  "durable_objects": {
+    "bindings": [{ "name": "STORE", "class_name": "Store" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Store"] }],
+
+  // Не секрети. Ключ OPENAI_API_KEY і пароль ADMIN_PASSWORD сюди НЕ писати:
+  // їх додають у кабінеті Cloudflare як Secret.
+  "vars": { "OPENAI_MODEL": "gpt-6-luna" }
+}

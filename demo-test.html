@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Демо-тест</title>
+  <style>
+    body { font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f0ebf8; margin: 0; padding: 24px 16px; color: #202124; }
+    .wrap { max-width: 640px; margin: 0 auto; }
+    .q { background: #fff; border-radius: 8px; padding: 20px 24px; margin-bottom: 12px; border: 1px solid #dadce0; }
+    .head { border-top: 8px solid #673ab7; }
+    h1 { margin: 0 0 4px; font-size: 26px; font-weight: 500; }
+    label { display: block; margin: 6px 0; cursor: pointer; }
+    input[type=text] { width: 100%; padding: 8px 0; border: 0; border-bottom: 1px solid #ccc; font: inherit; }
+    button { background: #673ab7; color: #fff; border: 0; border-radius: 4px; padding: 10px 24px; font: inherit; cursor: pointer; }
+    .done { text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <form id="f">
+      <div class="q head">
+        <h1>Демо-тест: Інформатика</h1>
+        <p>Цей тест показує, як працює система. Замість нього підставляється справжня Google Form.</p>
+      </div>
+      <div class="q">
+        <b>1. Скільки бітів в одному байті?</b>
+        <label><input type="radio" name="q1"> 4</label>
+        <label><input type="radio" name="q1"> 8</label>
+        <label><input type="radio" name="q1"> 16</label>
+      </div>
+      <div class="q">
+        <b>2. Яка мова використовується для розмітки веб-сторінок?</b>
+        <label><input type="radio" name="q2"> Python</label>
+        <label><input type="radio" name="q2"> HTML</label>
+        <label><input type="radio" name="q2"> C++</label>
+      </div>
+      <div class="q">
+        <b>3. Запишіть число 5 у двійковій системі</b>
+        <input type="text" placeholder="Ваша відповідь">
+      </div>
+      <button type="submit">Надіслати</button>
+    </form>
+    <div class="q done" id="done" hidden>
+      <h1>Відповіді надіслано</h1>
+      <p>Тепер натисніть «Завершити тест» праворуч.</p>
+    </div>
+  </div>
+  <script>
+    document.getElementById("f").addEventListener("submit", (e) => {
+      e.preventDefault();
+      e.target.hidden = true;
+      document.getElementById("done").hidden = false;
+    });
+  </script>
+</body>
+</html>

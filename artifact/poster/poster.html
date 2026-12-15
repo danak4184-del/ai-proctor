@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Постер AI Proctor (A1)</title>
+<style>
+  /* Постер формату A1 (594 × 841 мм). Друкується в PDF через Chrome і імпортується в Canva. */
+  @page { size: 594mm 841mm; margin: 0; }
+  :root {
+    --navy: #1f2a44;
+    --blue: #2a78d6;
+    --soft: #eef4fc;
+    --line: #c9d9ef;
+    --text: #1c2333;
+    --muted: #55607a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 594mm; height: 841mm; }
+  body {
+    font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+    color: var(--text);
+    background: #ffffff;
+    font-size: 22pt;
+    line-height: 1.3;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .page { width: 594mm; height: 841mm; position: relative; overflow: hidden; }
+
+  /* ---------- Шапка ---------- */
+  header {
+    background: var(--navy);
+    color: #fff;
+    height: 122mm;
+    padding: 11mm 16mm 0 16mm;
+    display: flex;
+    gap: 14mm;
+  }
+  .photo {
+    flex: 0 0 80mm;
+    height: 100mm;
+    border: 1.2mm dashed #9fb6d9;
+    border-radius: 4mm;
+    display: flex; align-items: center; justify-content: center;
+    text-align: center;
+    color: #cfe0f7;
+    font-size: 26pt; font-weight: bold;
+  }
+  .head-text { flex: 1; display: flex; flex-direction: column; }
+  .org { font-size: 20pt; color: #b9cbe6; letter-spacing: 0.3pt; }
+  h1 { font-size: 56pt; line-height: 1.08; margin-top: 5mm; font-weight: bold; }
+  h1 .accent { color: #7fb4f0; }
+  .people { margin-top: auto; margin-bottom: 11mm; font-size: 22pt; color: #e3ebf7; line-height: 1.45; }
+  .people b { color: #fff; }
+
+  /* ---------- Основна частина ---------- */
+  main {
+    padding: 9mm 16mm 0 16mm;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 10mm;
+  }
+  .col { display: flex; flex-direction: column; gap: 8mm; height: 670mm; }
+  .col > :last-child { flex: 1; }
+  .card {
+    background: var(--soft);
+    border-radius: 5mm;
+    padding: 6mm 8mm;
+  }
+  h2 {
+    font-size: 34pt; color: var(--navy); line-height: 1.1;
+    margin-bottom: 3mm;
+    display: flex; align-items: center; gap: 4mm;
+  }
+  h2::before {
+    content: ""; display: inline-block; width: 4mm; height: 11mm;
+    background: var(--blue); border-radius: 1mm;
+  }
+  p + p, p + ol, p + ul, ul + p, ol + p { margin-top: 3mm; }
+  ol, ul { padding-left: 9mm; }
+  li { margin-top: 1.5mm; }
+  b { color: var(--navy); }
+
+  /* Схема роботи */
+  .flow { display: flex; align-items: flex-start; justify-content: space-between; margin-top: 4mm; }
+  .step { width: 54mm; text-align: center; font-size: 18pt; line-height: 1.2; color: var(--navy); font-weight: bold; }
+  .step .num {
+    width: 17mm; height: 17mm; border-radius: 50%;
+    background: var(--blue); color: #fff;
+    font-size: 24pt; line-height: 17mm;
+    margin: 0 auto 2mm auto;
+  }
+  .arrow { font-size: 28pt; color: var(--blue); margin-top: 2mm; }
+
+  /* Рисунки */
+  figure { background: #fff; border: 0.5mm solid var(--line); border-radius: 4mm; padding: 4mm; }
+  figure img { display: block; width: 100%; border-radius: 2mm; }
+  figcaption { font-size: 17pt; color: var(--muted); margin-top: 3mm; line-height: 1.25; }
+  figcaption b { color: var(--blue); }
+  .fig-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; height: 104mm; }
+  .fig-row figure { display: flex; flex-direction: column; padding: 4mm; }
+  .fig-row .placeholder { flex: 1; }
+  .placeholder {
+    border: 1mm dashed var(--blue);
+    border-radius: 3mm;
+    background: #f6f9fe;
+    display: flex; align-items: center; justify-content: center;
+    text-align: center;
+    color: var(--blue); font-weight: bold; font-size: 20pt; line-height: 1.25;
+    padding: 6mm;
+  }
+
+  /* ---------- Низ ---------- */
+  .bottom {
+    padding: 10mm 18mm 0 18mm;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 12mm;
+  }
+  .results-grid { display: grid; grid-template-columns: 1fr 100mm; gap: 7mm; }
+  .big-nums { display: flex; gap: 5mm; margin-top: 4mm; }
+  .num-box { flex: 1; background: #fff; border-radius: 3mm; padding: 3mm 4mm; text-align: center; border: 0.5mm solid var(--line); }
+  .num-box .v { font-size: 34pt; font-weight: bold; line-height: 1.05; }
+  .num-box .l { font-size: 17pt; color: var(--muted); line-height: 1.15; }
+  .v.ok { color: #1a9a6b; } .v.mid { color: #c98a00; } .v.hi { color: #d43c3c; }
+  .note { font-size: 19pt; color: var(--muted); margin-top: 3mm; }
+
+  footer {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    height: 30mm;
+    background: var(--navy); color: #dfe8f6;
+    padding: 0 18mm;
+    display: flex; align-items: center; gap: 12mm;
+    font-size: 17pt; line-height: 1.3;
+  }
+  footer .ai { flex: 1; }
+  footer b { color: #fff; }
+  .qr {
+    flex: 0 0 24mm; height: 24mm;
+    border: 0.8mm dashed #9fb6d9; border-radius: 2mm;
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    font-size: 11pt; font-weight: bold; color: #cfe0f7; line-height: 1.2;
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header>
+    <div class="photo">ФОТО<br>АВТОРА</div>
+    <div class="head-text">
+      <div class="org">Дніпропетровське територіальне відділення МАН України · Секція: [назва секції]</div>
+      <h1><span class="accent">AI Proctor:</span> інтелектуальна система виявлення списування під&nbsp;час <span style="white-space:nowrap">онлайн-тестування</span></h1>
+      <div class="people">
+        <b>Автор:</b> [ПІБ автора], учень [клас] класу, [заклад освіти], [населений пункт]<br>
+        <b>Науковий керівник:</b> [ПІБ], [посада], [місце роботи]
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Ліва колонка -->
+    <div class="col">
+      <section class="card">
+        <h2>Мета і завдання</h2>
+        <p><b>Мета:</b> створити безкоштовну браузерну систему, яка під час онлайн-тесту за допомогою штучного інтелекту (камера + мікрофон) позначає підозрілі моменти і допомагає вчителю — без запису відео і звуку.</p>
+        <p><b>Завдання:</b></p>
+        <ol>
+          <li>Проаналізувати способи списування в онлайн-тестах і наявні системи прокторингу.</li>
+          <li>Розробити вебзастосунок, що вбудовує Google Form і стежить за вкладками та повноекранним режимом.</li>
+          <li>Реалізувати відстеження обличчя, погляду і голосу.</li>
+          <li>Розробити ризик-бал 0–100 і звіт для вчителя.</li>
+          <li>Провести експеримент на добровольцях і оцінити точність.</li>
+        </ol>
+      </section>
+
+      <section class="card">
+        <h2>Об’єкт, предмет, гіпотеза</h2>
+        <p><b>Об’єкт:</b> процес онлайн-тестування учнів.</p>
+        <p><b>Предмет:</b> методи комп’ютерного зору й аналізу звуку для виявлення ознак списування.</p>
+        <p><b>Гіпотеза:</b> поєднання кількох сигналів (погляд, обличчя, голос, вкладки) виявляє списування точніше і дає менше хибних тривог, ніж кожен сигнал окремо.</p>
+      </section>
+
+      <section class="card">
+        <h2>Матеріали і методи</h2>
+        <ul>
+          <li><b>HTML, CSS, JavaScript</b> — працює у звичайному браузері.</li>
+          <li><b>MediaPipe Face Landmarker</b> — 478 точок обличчя, 10 кадрів/с, ≈ 13 мс на кадр.</li>
+          <li><b>Погляд</b> = поворот голови + положення райдужки; калібрування по 5 точках.</li>
+          <li><b>Web Audio API</b> — голос у смузі 300–3400 Гц; хто говорить — за рухом губ.</li>
+          <li><b>Ризик-бал:</b> бали за епізод (факт + тривалість) + бонус за збіг різних сигналів у межах 10 с; бал = 100 · (1 − e<sup>−сума/60</sup>).</li>
+        </ul>
+        <div class="flow">
+          <div class="step"><div class="num">1</div>Згода учня</div>
+          <div class="arrow">→</div>
+          <div class="step"><div class="num">2</div>Калібрування погляду</div>
+          <div class="arrow">→</div>
+          <div class="step"><div class="num">3</div>Тест у Google Form під наглядом</div>
+          <div class="arrow">→</div>
+          <div class="step"><div class="num">4</div>Ризик-бал і звіт учителю</div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>План експерименту</h2>
+        <p><b>Незалежна змінна:</b> сценарій поведінки (чесно / зошит / підказка іншої людини / інша вкладка).</p>
+        <p><b>Залежна змінна:</b> ризик-бал і чи виявлено порушення.</p>
+        <p><b>Контрольовані:</b> той самий тест, камера, освітлення, відстань, тривалість.</p>
+        <p><b>Учасники:</b> 10–15 добровольців. <b>Метрики:</b> частка виявлених списувань, частка хибних тривог; U-критерій Манна–Уітні (Jamovi).</p>
+      </section>
+
+      <section class="card">
+        <h2>Практичне значення</h2>
+        <p>Учитель отримує короткий звіт з моментами, які варто переглянути, замість спостереження за кожним учнем. Система безкоштовна, працює з будь-якою Google Form і не потребує встановлення програм.</p>
+      </section>
+    </div>
+
+    <!-- Права колонка -->
+    <div class="col">
+      <figure>
+        <img src="fig-report-crop.png" alt="Звіт для вчителя">
+        <figcaption><b>Рис. 1.</b> Звіт для вчителя: ризик-бал, найпідозріліші моменти і шкала часу (демонстраційні дані).</figcaption>
+      </figure>
+
+      <div class="fig-row">
+        <figure>
+          <div class="placeholder">СКРИНШОТ ЕКРАНА ТЕСТУ<br>(форма + камера<br>з точками обличчя)</div>
+          <figcaption><b>Рис. 2.</b> Екран тесту під наглядом.</figcaption>
+        </figure>
+        <figure>
+          <div class="placeholder">ДІАГРАМА<br>середній ризик-бал<br>за сценаріями</div>
+          <figcaption><b>Рис. 3.</b> Результати експерименту.</figcaption>
+        </figure>
+      </div>
+
+      <section class="card">
+        <h2>Результати</h2>
+        <ul>
+          <li>Прототип виявляє <b>7 типів подій</b>: інша вкладка чи програма, вихід з повноекранного режиму, погляд поза екраном &gt; 3 с, немає обличчя, кілька облич, голос учня, чужий голос.</li>
+          <li>Відео і звук <b>не записуються</b> і не залишають комп’ютер учня.</li>
+        </ul>
+        <p class="note">Перевірка на змодельованих сценаріях (ризик-бал зі 100):</p>
+        <div class="big-nums">
+          <div class="num-box"><div class="v ok">0</div><div class="l">чесний тест</div></div>
+          <div class="num-box"><div class="v mid">18</div><div class="l">дрібні порушення</div></div>
+          <div class="num-box"><div class="v hi">88</div><div class="l">списування</div></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Висновки</h2>
+        <ol>
+          <li>Ознаки списування можна помітити безкоштовними засобами просто в браузері.</li>
+          <li>Поєднання сигналів робить оцінку надійнішою [підтвердити експериментом].</li>
+          <li>Система лише позначає підозрілі моменти — рішення ухвалює вчитель.</li>
+        </ol>
+        <p><b>Обмеження:</b> не бачить другого монітора, навушника і того, що відбувається всередині форми.</p>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <div class="ai"><b>Використання ШІ:</b> модель MediaPipe (Google) — аналіз обличчя; асистент Claude (Anthropic) допомагав писати програмний код; аналіз журналу подій мовною моделлю OpenAI — необов’язковий, лише текст без імені учня.</div>
+    <div class="qr">QR-КОД<br>НА ДЕМО</div>
+  </footer>
+
+</div>
+</body>
+</html>

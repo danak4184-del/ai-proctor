@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Proctor — онлайн-тест під наглядом</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- ================= Екран 1: старт і згода ================= -->
+  <section id="screen-setup" class="screen active">
+    <div class="card setup-card">
+      <h1>Онлайн-тест під наглядом</h1>
+      <p class="muted">Під час тесту система стежить за камерою, мікрофоном та за тим, чи ви не залишаєте вікно тесту.</p>
+
+      <label class="field">
+        <span>Ваше ім'я та прізвище</span>
+        <input id="student-name" type="text" placeholder="Наприклад, Олена Коваленко" autocomplete="name">
+      </label>
+
+      <label class="field" id="form-url-field">
+        <span>Посилання на тест (Google Form)</span>
+        <input id="form-url" type="url" placeholder="https://docs.google.com/forms/d/e/.../viewform">
+        <small class="muted">Залиште порожнім, щоб пройти демо-тест.</small>
+      </label>
+
+      <div class="consent">
+        <h2>Що відбувається під час тесту</h2>
+        <ul>
+          <li>Камера вмикається, щоб бачити, що перед екраном саме ви.</li>
+          <li>Штучний інтелект аналізує положення обличчя та напрямок погляду. Перед тестом буде коротке калібрування.</li>
+          <li>Мікрофон визначає лише, <b>чи чути голос</b> у кімнаті. Що саме сказано, система не розпізнає.</li>
+          <li>Відео і звук <b>не записуються і нікуди не надсилаються</b> — вони обробляються лише у вашому браузері.</li>
+          <li>Фіксуються події: тривалий погляд поза екраном, розмова в кімнаті, відсутність обличчя чи друга людина в кадрі, вихід з повноекранного режиму, перехід на іншу вкладку чи програму, вимкнення камери.</li>
+          <li>Система лише <b>позначає</b> підозрілі моменти. Рішення завжди приймає вчитель.</li>
+          <li id="consent-ai" hidden>Після тесту <b>текстовий журнал подій</b> (без вашого імені, відео і звуку)
+            надсилається до сервісу OpenAI, щоб штучний інтелект допоміг учителю оцінити результати.</li>
+        </ul>
+        <label class="checkbox">
+          <input id="consent" type="checkbox">
+          <span>Я ознайомився(-лася) з правилами і погоджуюсь на нагляд</span>
+        </label>
+      </div>
+
+      <p id="setup-error" class="error" hidden></p>
+
+      <button id="btn-start" class="btn primary" disabled>Увімкнути камеру й мікрофон</button>
+      <p class="admin-link"><a href="admin.html">Вхід для вчителя</a></p>
+    </div>
+  </section>
+
+  <!-- ================= Екран 2: калібрування погляду ================= -->
+  <section id="screen-calibration" class="screen">
+    <div class="card calib-card" id="calib-intro">
+      <h1>Калібрування</h1>
+      <p>Спочатку <b>посидьте тихо 2 секунди</b> — система виміряє фоновий шум кімнати.</p>
+      <p>Потім по черзі з'являться <b>5 точок</b> — у центрі та в кутах екрана. Дивіться на кожну,
+        доки вона не переміститься. Голову тримайте природно, як під час тесту.</p>
+      <p class="muted" id="model-status">Завантажуємо модель ШІ…</p>
+      <button id="btn-calibrate" class="btn primary" disabled>Почати калібрування</button>
+    </div>
+    <div id="calib-dot" class="calib-dot" hidden></div>
+    <p id="calib-msg" class="calib-msg" hidden></p>
+    <div id="calib-video-slot" class="calib-video-slot"></div>
+  </section>
+
+  <!-- ================= Екран 3: тест ================= -->
+  <section id="screen-exam" class="screen">
+    <main class="exam-form">
+      <iframe id="form-frame" title="Тест" allow="fullscreen"></iframe>
+    </main>
+
+    <aside class="sidebar">
+      <div id="sidebar-video-slot">
+        <div class="video-wrap" id="video-wrap">
+          <video id="camera" autoplay muted playsinline></video>
+          <canvas id="face-canvas"></canvas>
+          <span class="rec-dot" title="Камера працює"></span>
+        </div>
+      </div>
+      <p id="face-debug" class="face-debug" hidden></p>
+      <p id="live-risk" class="face-debug" hidden></p>
+
+      <div class="timer" id="timer">00:00</div>
+
+      <ul class="status">
+        <li id="st-camera"><span class="dot"></span>Камера</li>
+        <li id="st-fullscreen"><span class="dot"></span>Повноекранний режим</li>
+        <li id="st-focus"><span class="dot"></span>Вікно тесту активне</li>
+        <li id="st-face"><span class="dot"></span>Одне обличчя в кадрі</li>
+        <li id="st-gaze"><span class="dot"></span>Погляд на екрані</li>
+        <li id="st-voice"><span class="dot"></span>Тиша в кімнаті</li>
+      </ul>
+      <div class="meter" id="mic-meter" title="Рівень голосу відносно фонового шуму">
+        <div class="meter-fill" id="mic-meter-fill"></div>
+      </div>
+
+      <h3>Журнал подій</h3>
+      <ol id="log" class="log"></ol>
+
+      <button id="btn-finish" class="btn">Завершити тест</button>
+    </aside>
+
+    <!-- Накладка, коли учень вийшов з повноекранного режиму -->
+    <div id="fullscreen-overlay" class="overlay" hidden>
+      <div class="card">
+        <h2 id="fs-title">Ви вийшли з повноекранного режиму</h2>
+        <p id="fs-text">Цю подію записано в журнал. Поверніться, щоб продовжити тест.</p>
+        <button id="btn-refullscreen" class="btn primary">Повернутися до тесту</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= Екран 4: завершення ================= -->
+  <section id="screen-finished" class="screen">
+    <div class="card setup-card">
+      <h1>Тест завершено</h1>
+      <p class="muted" id="finish-meta"></p>
+
+      <div class="risk-hero" id="risk-hero">
+        <div class="risk-score"><b id="risk-score">0</b><span>з 100</span></div>
+        <div class="risk-text">
+          <div class="risk-badge" id="risk-badge"><span class="icon" id="risk-icon"></span><span id="risk-label"></span></div>
+          <p class="muted" id="risk-hint"></p>
+        </div>
+      </div>
+      <p class="muted small">Ризик-бал — підказка, а не вирок. Остаточне рішення приймає вчитель.</p>
+
+      <!-- Друга думка від OpenAI (показується, лише якщо ШІ увімкнено в адмінці) -->
+      <div id="ai-block" class="ai-block" hidden>
+        <h3>Висновок ШІ <span class="muted" id="ai-model"></span></h3>
+        <p id="ai-status" class="muted">ШІ аналізує журнал подій…</p>
+        <div id="ai-result" hidden>
+          <div class="ai-head">
+            <div class="ai-score" id="ai-score-box"><b id="ai-score">0</b><span>з 100</span></div>
+            <p id="ai-summary"></p>
+          </div>
+          <div class="ai-lists">
+            <div><h4>Що вплинуло на оцінку</h4><ul id="ai-reasons"></ul></div>
+            <div><h4>Ймовірно, не списування</h4><ul id="ai-false"></ul></div>
+            <div><h4>Що варто перевірити</h4><ul id="ai-check"></ul></div>
+          </div>
+          <p class="muted small" id="ai-usage"></p>
+        </div>
+      </div>
+
+      <h3>На що звернути увагу</h3>
+      <ol id="moments" class="moments"></ol>
+
+      <h3>Шкала часу</h3>
+      <div id="timeline" class="timeline"></div>
+
+      <h3>Звідки бали</h3>
+      <table class="breakdown">
+        <thead><tr><th>Що сталося</th><th>Разів</th><th>Тривалість</th><th>Бали</th></tr></thead>
+        <tbody id="breakdown"></tbody>
+      </table>
+
+      <details class="all-events">
+        <summary>Усі події (<span id="events-count">0</span>)</summary>
+        <ol id="final-log" class="log"></ol>
+      </details>
+
+      <button id="btn-download" class="btn primary">Завантажити звіт (JSON)</button>
+      <p class="muted small">На наступних етапах звіт надсилатиметься вчителю автоматично.</p>
+    </div>
+  </section>
+
+  <script src="js/config.js"></script>
+  <script src="js/logger.js"></script>
+  <script src="js/condition.js"></script>
+  <script src="js/camera.js"></script>
+  <script src="js/browser-monitor.js"></script>
+  <script src="js/face-monitor.js"></script>
+  <script src="js/audio-monitor.js"></script>
+  <script src="js/calibration.js"></script>
+  <script src="js/risk.js"></script>
+  <script src="js/timeline.js"></script>
+  <script src="js/ai-analysis.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

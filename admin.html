@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Proctor — адмінка</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="admin">
+
+  <!-- ================= Вхід ================= -->
+  <section id="screen-login" class="screen active">
+    <form class="card login-card" id="login-form">
+      <h1>Вхід для вчителя</h1>
+      <p class="muted">Пароль <code>ADMIN_PASSWORD</code>: на комп'ютері — у файлі <code>.env</code>, в інтернеті — у секретах Cloudflare.</p>
+      <label class="field">
+        <span>Пароль</span>
+        <input id="password" type="password" autocomplete="current-password" required>
+      </label>
+      <p id="login-error" class="error" hidden></p>
+      <button class="btn primary" type="submit">Увійти</button>
+      <p class="admin-link"><a href="index.html">← До тесту</a></p>
+    </form>
+  </section>
+
+  <!-- ================= Панель ================= -->
+  <section id="screen-panel" class="screen">
+    <div class="card panel-card">
+      <div class="panel-top">
+        <h1>Адмінка AI Proctor</h1>
+        <div>
+          <button class="btn" id="btn-refresh" type="button">Оновити</button>
+          <button class="btn" id="btn-logout" type="button">Вийти</button>
+        </div>
+      </div>
+
+      <h3>Налаштування</h3>
+      <label class="switch-row">
+        <input type="checkbox" id="ai-toggle">
+        <span class="switch"></span>
+        <span>
+          <b>Покращене визначення через OpenAI</b><br>
+          <span class="muted small">Увімкнено: після тесту журнал подій (без імені, відео і звуку) надсилається до
+            <span id="model-name">моделі</span>, і вчитель бачить другу думку ШІ з поясненням.
+            Вимкнено: лише власний метод системи (MediaPipe + мікрофон + ризик-бал), нічого нікуди не надсилається.</span>
+        </span>
+      </label>
+      <p id="key-warning" class="error" hidden>Ключ OpenAI не знайдено (файл .env або секрети Cloudflare) — ШІ працювати не буде.</p>
+
+      <h3>Використання ШІ</h3>
+      <div class="stats">
+        <div class="stat"><b id="s-requests">0</b><span>запитів (тестів)</span></div>
+        <div class="stat"><b id="s-input">0</b><span>вхідних токенів</span></div>
+        <div class="stat"><b id="s-output">0</b><span>вихідних токенів</span></div>
+        <div class="stat"><b id="s-cost">$0</b><span>приблизна вартість</span></div>
+      </div>
+      <p class="muted small" id="s-note"></p>
+
+      <h3>По днях</h3>
+      <table class="breakdown">
+        <thead><tr><th>День</th><th>Запитів</th><th>Вхідні</th><th>Вихідні</th><th>Вартість</th></tr></thead>
+        <tbody id="t-days"></tbody>
+      </table>
+
+      <h3>Останні запити</h3>
+      <table class="breakdown">
+        <thead><tr><th>Час</th><th>Вхідні</th><th>Кеш</th><th>Вихідні</th><th>Вартість</th></tr></thead>
+        <tbody id="t-recent"></tbody>
+      </table>
+
+      <p class="muted small">Вартість розраховано за цінами зі словника <code>PRICES</code> на сервері.
+        Точну суму завжди видно в кабінеті OpenAI: platform.openai.com → Usage.</p>
+    </div>
+  </section>
+
+  <script src="js/admin.js"></script>
+</body>
+</html>
