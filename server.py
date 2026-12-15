@@ -26,16 +26,19 @@ import urllib.request
 import posixpath
 from datetime import datetime, timedelta
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(ROOT, "data")                 # тут лежать облік і налаштування
 USAGE_FILE = os.path.join(DATA_DIR, "ai-usage.json")
 SETTINGS_FILE = os.path.join(DATA_DIR, "ai-settings.json")
 RESULTS_FILE = os.path.join(DATA_DIR, "results.json")        # історія здач (містить імена учнів)
+PHOTOS_DIR = os.path.join(DATA_DIR, "photos")                # фото учнів, окремий файл на здачу
 TITLES_FILE = os.path.join(DATA_DIR, "form-titles.json")     # назви Google Forms
 
 RESULTS_KEEP_DAYS = 180   # через скільки днів результати видаляються самі (так само в cloud/worker.js)
+RESULT_BODY_BYTES = 70_000   # найбільший розмір результату з двома фото
+PHOTO_CHARS = 24_000         # найбільший розмір одного фото
 RESULTS_SHOWN = 500       # скільки останніх здач показувати в адмінці
 
 HOST = "127.0.0.1"   # лише цей комп'ютер: камера все одно працює тільки на localhost
@@ -129,6 +132,7 @@ SYSTEM_PROMPT = """Ти — помічник вчителя в системі н
 - короткий погляд убік чи вниз — нормально (людина думає або пише на чернетці);
 - учень, що читає питання вголос (speaker = student), — слабка ознака;
 - чужий голос (speaker = other), друга людина в кадрі, інша вкладка — сильні ознаки;
+- інша людина замість учня (DIFFERENT_PERSON) — дуже сильна ознака, але вчитель має звірити фото: система може помилитися;
 - збіг сигналів у часі (напр. погляд униз + чужий голос) — підозріліше, ніж окремо;
 - технічні збої (калібрування не вдалося, немає мікрофона) знижують надійність висновку.
 
@@ -235,9 +239,43 @@ def to_number(value, default=0):
         return default
 
 
+def valid_id(value):
+    """Номер результату. Суворо, бо з нього складається назва файлу з фото."""
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f-]{36}", value) is not None
+
+
+def clean_identity(value):
+    """Чи та сама людина складала тест: same / other / unknown."""
+    value = value if isinstance(value, dict) else {}
+    status = value.get("status")
+    return {
+        "status": status if status in ("same", "other") else "unknown",
+        "checks": min(100_000, to_number(value.get("checks"))),
+        "matched": min(100_000, to_number(value.get("matched"))),
+    }
+
+
+def clean_photo(value):
+    """Фото приймаємо лише як невеликий JPEG; інше відкидаємо."""
+    ok = (isinstance(value, str) and len(value) <= PHOTO_CHARS
+          and re.fullmatch(r"data:image/jpeg;base64,/9j/[A-Za-z0-9+/]+=*", value))
+    return value if ok else None
+
+
+def photo_file(result_id):
+    return os.path.join(PHOTOS_DIR, result_id + ".json")
+
+
+def delete_photo(result_id):
+    try:
+        os.remove(photo_file(result_id))
+    except FileNotFoundError:
+        pass
+
+
 def clean_result(body):
     """Перевірити результат зі сторінки учня. Беремо лише відомі поля; None — дані некоректні."""
-    if not re.fullmatch(r"[0-9a-f-]{36}", str(body.get("id"))):
+    if not valid_id(body.get("id")):
         return None
     student = clean_text(body.get("student"), 100)
     score = body.get("score")
@@ -266,16 +304,25 @@ def clean_result(body):
         "score": round(score),
         "reasons": [{"label": clean_text(r.get("label"), 60), "count": max(1, to_number(r.get("count"), 1))}
                     for r in reasons if clean_text(r.get("label"), 60)],
+        "identity": clean_identity(body.get("identity")),
     }
 
 
-def save_result(result):
+def save_result(result, photo=None, other_photo=None):
     oldest = (datetime.now() - timedelta(days=RESULTS_KEEP_DAYS)).isoformat(timespec="seconds")
     with lock:
-        results = [r for r in read_json(RESULTS_FILE, []) if r["time"] >= oldest]
+        saved = read_json(RESULTS_FILE, [])
+        for r in saved:
+            if r["time"] < oldest:
+                delete_photo(r["id"])
+        results = [r for r in saved if r["time"] >= oldest]
         # Повторна спроба після обриву зв'язку: результат уже є, дубля не робимо.
         if not any(r["id"] == result["id"] for r in results):
-            results.append({**result, "time": datetime.now().isoformat(timespec="seconds"), "aiScore": None})
+            # Фото лежать окремо, щоб список здач відкривався швидко.
+            if photo or other_photo:
+                os.makedirs(PHOTOS_DIR, exist_ok=True)
+                write_json(photo_file(result["id"]), {"start": photo, "other": other_photo})
+            results.append({**result, "hasPhoto": bool(photo or other_photo), "time": datetime.now().isoformat(timespec="seconds"), "aiScore": None})
         write_json(RESULTS_FILE, results)
 
 
@@ -299,6 +346,10 @@ def delete_results(result_id=None):
         results = read_json(RESULTS_FILE, [])
         left = [r for r in results if result_id is not None and r["id"] != result_id]
         write_json(RESULTS_FILE, left)
+        kept = {r["id"] for r in left}
+        for r in results:
+            if r["id"] not in kept:
+                delete_photo(r["id"])
     return len(results) - len(left)
 
 
@@ -384,6 +435,12 @@ class Handler(SimpleHTTPRequestHandler):
             if not self.is_admin():
                 return self.send_json(401, {"error": "Невірний пароль"})
             return self.send_json(200, results_report())
+        if path == "/api/admin/photo":
+            if not self.is_admin():
+                return self.send_json(401, {"error": "Невірний пароль"})
+            result_id = parse_qs(urlsplit(self.path).query).get("id", [""])[0]
+            photos = read_json(photo_file(result_id), None) if valid_id(result_id) else None
+            return self.send_json(200, photos) if photos else self.send_json(404, {"error": "Фото немає"})
         if is_blocked(path):
             return self.send_error(404)
         return super().do_GET()
@@ -424,11 +481,11 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(200, {"deleted": delete_results(body["id"])})
 
         if path == "/api/results":
-            body = self.read_body(10_000)
+            body = self.read_body(RESULT_BODY_BYTES)
             result = clean_result(body) if isinstance(body, dict) else None
             if result is None:
                 return self.send_json(400, {"error": "Некоректні дані"})
-            save_result(result)
+            save_result(result, clean_photo(body.get("photo")), clean_photo(body.get("otherPhoto")))
             return self.send_json(200, {"saved": True})
 
         if path == "/api/ai/analyze":

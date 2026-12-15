@@ -2,7 +2,8 @@
 //  Надсилання результату вчителю
 //
 //  Після тесту на наш сервер іде короткий підсумок: ім'я, посилання на форму,
-//  тривалість, ризик-бал і перелік порушень. Відео, звук і повний журнал НЕ надсилаються.
+//  тривалість, ризик-бал, перелік порушень, фото учня (і фото іншої людини, якщо з'явилась).
+//  Відео, звук і повний журнал НЕ надсилаються.
 //  Вчитель бачить історію здач в адмінці (admin.html).
 //
 //  Якщо сервер звичайний (python3 -m http.server), надсилання просто вимкнене.
@@ -25,6 +26,9 @@ const Results = {
       form: formUrl === CONFIG.DEMO_FORM ? "demo" : formUrl,
       durationSec: Math.round(Logger.elapsed() / 1000),
       score: risk.score,
+      identity: Identity.summary(),
+      photo: CONFIG.STUDENT_PHOTO ? Identity.photo : null,
+      otherPhoto: CONFIG.STUDENT_PHOTO ? Identity.otherPhoto : null,
       reasons: risk.breakdown.map((b) => ({ label: b.label, count: b.count })),
     };
   },

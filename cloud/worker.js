@@ -30,6 +30,9 @@ const LIMITS = {
   // Збережених результатів: з однієї мережі за годину і від усіх за добу.
   RESULTS_PER_IP: { max: 100, windowMs: HOUR },
   RESULTS_TOTAL: { max: 1000, windowMs: DAY },
+  // Найбільший розмір результату (байтів) і одного фото в ньому (символів).
+  RESULT_BODY_BYTES: 70_000,
+  PHOTO_CHARS: 24_000,
   // Невдалих спроб пароля з однієї адреси за 15 хвилин.
   LOGIN_PER_IP: { max: 10, windowMs: HOUR / 4 },
   // Коротший пароль адмінки в інтернеті не приймаємо.
@@ -56,6 +59,7 @@ const SYSTEM_PROMPT = `Ти — помічник вчителя в систем�
 - короткий погляд убік чи вниз — нормально (людина думає або пише на чернетці);
 - учень, що читає питання вголос (speaker = student), — слабка ознака;
 - чужий голос (speaker = other), друга людина в кадрі, інша вкладка — сильні ознаки;
+- інша людина замість учня (DIFFERENT_PERSON) — дуже сильна ознака, але вчитель має звірити фото: система може помилитися;
 - збіг сигналів у часі (напр. погляд униз + чужий голос) — підозріліше, ніж окремо;
 - технічні збої (калібрування не вдалося, немає мікрофона) знижують надійність висновку.
 
@@ -152,7 +156,22 @@ function cleanResult(body) {
     durationSec: Math.min(86400, Math.max(0, Math.round(Number(body.durationSec)) || 0)),
     score: Math.round(body.score),
     reasons,
+    identity: cleanIdentity(body.identity),
   };
+}
+
+const count = (v) => Math.min(100_000, Math.max(0, Math.round(Number(v)) || 0));
+
+// Чи та сама людина складала тест: same / other / unknown.
+function cleanIdentity(v) {
+  const status = ["same", "other"].includes(v?.status) ? v.status : "unknown";
+  return { status, checks: count(v?.checks), matched: count(v?.matched) };
+}
+
+// Фото приймаємо лише як невеликий JPEG; інше відкидаємо, а результат зберігаємо без фото.
+function cleanPhoto(v) {
+  return typeof v === "string" && v.length <= LIMITS.PHOTO_CHARS
+    && /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(v) ? v : null;
 }
 
 const GOOGLE_FORM = /^https:\/\/(docs\.google\.com\/forms\/d\/(e\/)?[\w-]+\/viewform|forms\.gle\/[\w-]+)$/;
@@ -209,6 +228,7 @@ export class Store {
       "GET /api/admin/usage": async () => json(200, await this.usageReport()),
       "POST /api/admin/settings": () => this.saveSettings(request),
       "GET /api/admin/results": () => this.listResults(),
+      "GET /api/admin/photo": () => this.getPhoto(request),
       "POST /api/admin/results/delete": () => this.deleteResults(request),
     }[route];
     if (admin) return (await this.checkAdmin(request)) || admin();
@@ -249,7 +269,7 @@ export class Store {
     const results = await this.db.list({ prefix: "res:" });
     let kept = 0;
     for (const [key, r] of results) {
-      if (r.time < oldest) await this.db.delete(key);
+      if (r.time < oldest) await this.deleteResult(r.id);
       else kept += 1;
     }
     const all = await this.db.list({ prefix: "ip:" });
@@ -309,7 +329,7 @@ export class Store {
   // ---------- Історія здач ----------
 
   async saveResult(request) {
-    const body = await readBody(request, 10_000);
+    const body = await readBody(request, LIMITS.RESULT_BODY_BYTES);
     const result = body && cleanResult(body);
     if (!result) return json(400, { error: "Некоректні дані" });
 
@@ -324,7 +344,11 @@ export class Store {
     }
     await this.ipAdd("results", ip, LIMITS.RESULTS_PER_IP.windowMs);
     await this.ipAdd("results-all", "*", LIMITS.RESULTS_TOTAL.windowMs);
-    await this.db.put(key, { ...result, time: kyivTime(), aiScore: null });   // час — серверний, не учня
+    // Фото лежать окремо, щоб список здач відкривався швидко.
+    const photos = { start: cleanPhoto(body.photo), other: cleanPhoto(body.otherPhoto) };
+    const hasPhoto = !!(photos.start || photos.other);
+    if (hasPhoto) await this.db.put(`photo:${result.id}`, photos);
+    await this.db.put(key, { ...result, hasPhoto, time: kyivTime(), aiScore: null });   // час — серверний, не учня
     return json(200, { saved: true });
   }
 
@@ -348,15 +372,27 @@ export class Store {
     return json(200, { total: all.length, results: rows.map((r) => ({ ...r, formTitle: titles[r.form] || "" })) });
   }
 
+  async getPhoto(request) {
+    const id = new URL(request.url).searchParams.get("id") || "";
+    const photos = await this.db.get(`photo:${id}`);
+    return photos ? json(200, photos) : json(404, { error: "Фото немає" });
+  }
+
+  // Видалити результат разом із фото.
+  async deleteResult(id) {
+    await this.db.delete(`photo:${id}`);
+    return this.db.delete(`res:${id}`);
+  }
+
   async deleteResults(request) {
     const body = await readBody(request, 10_000);
     if (body?.all === true) {
       const keys = [...(await this.db.list({ prefix: "res:" })).keys()];
-      for (const key of keys) await this.db.delete(key);
+      for (const key of keys) await this.deleteResult(key.slice(4));
       return json(200, { deleted: keys.length });
     }
     if (typeof body?.id !== "string") return json(400, { error: "Очікую id або all" });
-    return json(200, { deleted: (await this.db.delete(`res:${body.id}`)) ? 1 : 0 });
+    return json(200, { deleted: (await this.deleteResult(body.id)) ? 1 : 0 });
   }
 
   // ---------- Аналіз ШІ ----------

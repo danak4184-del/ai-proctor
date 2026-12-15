@@ -411,3 +411,21 @@ body.admin #screen-login, body.admin #screen-panel {
 .send-status { margin: 12px 0 8px; padding: 10px 14px; border-radius: 8px; background: #f8f9fb; border: 1px solid var(--border); }
 .send-status.ok { background: #eef7f1; border-color: #bfe3cd; }
 .send-status.bad { background: #fdecec; border-color: #f3c2c2; }
+
+/* ---------- Фото учнів ---------- */
+.photo-btn { display: flex; gap: 4px; min-width: 56px; min-height: 56px; padding: 0; border: 0; border-radius: 8px; background: var(--bg); cursor: zoom-in; }
+.photo-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.photo-btn img { display: block; width: 56px; height: 56px; object-fit: cover; border-radius: 8px; }
+.photo-btn img.other { box-shadow: 0 0 0 3px var(--danger); margin-left: 4px; }
+.photo-empty { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 8px; background: var(--bg); color: var(--muted); font-size: 12px; }
+.identity { margin-top: 2px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.identity.same { color: #17703e; }
+.identity.other { color: #b02a2a; font-weight: 700; }
+.photo-dialog { border: 0; border-radius: var(--radius); padding: 24px; max-width: min(620px, calc(100vw - 32px)); }
+.photo-dialog::backdrop { background: rgba(16, 24, 40, .6); }
+.photo-pair { display: flex; gap: 16px; flex-wrap: wrap; }
+.photo-pair figure { margin: 0; }
+.photo-pair figure[hidden] { display: none; }
+.photo-pair img { display: block; width: 240px; height: 240px; max-width: 100%; object-fit: cover; border-radius: 10px; }
+.photo-pair figcaption { margin-top: 6px; font-size: 13px; color: var(--muted); }
+.status li[hidden] { display: none; }

@@ -38,7 +38,7 @@
       <p class="muted small" id="h-note"></p>
       <div class="table-scroll">
         <table class="history">
-          <thead><tr><th>Коли здав</th><th>Учень</th><th>Тест</th><th>Результат</th><th>Оцінка ШІ</th><th></th></tr></thead>
+          <thead><tr><th>Фото</th><th>Коли здав</th><th>Учень</th><th>Тест</th><th>Результат</th><th>Оцінка ШІ</th><th></th></tr></thead>
           <tbody id="t-history"></tbody>
         </table>
       </div>
@@ -84,6 +84,17 @@
         Точну суму завжди видно в кабінеті OpenAI: platform.openai.com → Usage.</p>
     </div>
   </section>
+
+  <!-- Збільшене фото учня -->
+  <dialog id="photo-dialog" class="photo-dialog">
+    <h2 id="photo-name"></h2>
+    <div class="photo-pair">
+      <figure><img id="photo-start" alt="Фото учня після калібрування"><figcaption>Після калібрування</figcaption></figure>
+      <figure id="photo-other-box"><img id="photo-other" alt="Фото іншої людини"><figcaption>Під час тесту — інша людина?</figcaption></figure>
+    </div>
+    <p class="muted small" id="photo-note"></p>
+    <button class="btn" id="photo-close" type="button">Закрити</button>
+  </dialog>
 
   <script src="js/config.js"></script>
   <script src="js/admin.js"></script>

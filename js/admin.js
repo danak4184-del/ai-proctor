@@ -119,6 +119,84 @@ function formCell(r) {
   return a;
 }
 
+// ---------- Фото учнів ----------
+// Фото завантажуємо, лише коли рядок видно на екрані: у списку може бути сотні здач.
+
+const photoCache = new Map();
+
+function loadPhotos(id) {
+  if (!photoCache.has(id)) {
+    const request = api(`/api/admin/photo?id=${encodeURIComponent(id)}`);
+    request.catch(() => photoCache.delete(id));   // наступного разу спробуємо знову
+    photoCache.set(id, request);
+  }
+  return photoCache.get(id);
+}
+
+const photoObserver = new IntersectionObserver((entries) => {
+  entries.filter((e) => e.isIntersecting).forEach((e) => {
+    photoObserver.unobserve(e.target);
+    e.target.showPhotos();
+  });
+}, { rootMargin: "200px" });
+
+const IDENTITY_TEXT = {
+  same: "✓ та сама людина",
+  other: "⚠ інша людина",
+  unknown: "особу не перевірено",
+};
+
+function photoCell(r) {
+  const td = el("td", "photo-cell");
+  if (!r.hasPhoto) {
+    td.append(el("span", "photo-empty", "немає"));
+    return td;
+  }
+  const btn = el("button", "photo-btn");
+  btn.type = "button";
+  btn.setAttribute("aria-label", `Збільшити фото: ${r.student}`);
+  btn.addEventListener("click", () => openPhotos(r));
+  td.append(btn);
+  td.showPhotos = async () => {
+    try {
+      const photos = await loadPhotos(r.id);
+      for (const kind of ["start", "other"]) {
+        if (!photos[kind]) continue;
+        const img = el("img", kind);
+        img.src = photos[kind];
+        img.alt = kind === "start" ? `Фото: ${r.student}` : "Інша людина під час тесту";
+        btn.append(img);
+      }
+    } catch {
+      btn.textContent = "помилка";
+    }
+  };
+  photoObserver.observe(td);
+  return td;
+}
+
+async function openPhotos(r) {
+  let photos;
+  try {
+    photos = await loadPhotos(r.id);
+  } catch (e) {
+    alert("Не вдалося завантажити фото: " + e.message);
+    return;
+  }
+  $("photo-name").textContent = r.student;
+  $("photo-start").src = photos.start || "";
+  $("photo-start").parentElement.hidden = !photos.start;
+  $("photo-other").src = photos.other || "";
+  $("photo-other-box").hidden = !photos.other;
+  const i = r.identity;
+  $("photo-note").textContent = i.status === "unknown"
+    ? "Система не змогла порівняти обличчя під час тесту."
+    : `Обличчя збіглося у ${num(i.matched)} з ${num(i.checks)} перевірок. Система може помилятися — звірте фото самі.`;
+  $("photo-dialog").showModal();
+}
+
+$("photo-close").addEventListener("click", () => $("photo-dialog").close());
+
 function renderHistory(data) {
   const tbody = $("t-history");
   tbody.innerHTML = "";
@@ -156,7 +234,10 @@ function renderHistory(data) {
     const delCell = el("td");
     delCell.append(del);
 
-    tr.append(when, el("td", "student", r.student), form, result, ai, delCell);
+    const student = el("td", "student", r.student);
+    if (r.identity) student.append(el("div", `identity ${r.identity.status}`, IDENTITY_TEXT[r.identity.status]));
+
+    tr.append(photoCell(r), when, student, form, result, ai, delCell);
     tbody.append(tr);
   });
 }
@@ -212,6 +293,8 @@ $("login-form").addEventListener("submit", (ev) => {
 $("btn-refresh").addEventListener("click", load);
 
 $("btn-logout").addEventListener("click", () => {
+  photoCache.clear();
+  $("t-history").innerHTML = "";
   password = "";
   sessionStorage.removeItem("adminPassword");
   $("password").value = "";

@@ -117,8 +117,10 @@ async function loadServerSettings() {
     if (res.ok) settings = await res.json();
   } catch { /* без сервера тест теж працює */ }
   $("consent-results").hidden = !Results.init(settings);
+  $("consent-photo").hidden = !(Results.enabled && CONFIG.STUDENT_PHOTO);
   $("consent-ai").hidden = !AiAnalysis.init(settings);
 }
+$("consent-identity").hidden = !CONFIG.IDENTITY_CHECK;
 loadServerSettings();
 
 async function startExam() {
@@ -177,8 +179,11 @@ async function prepareFaceModel() {
   }
 
   try {
+    // Модель порівняння облич вантажиться паралельно; без неї тест теж можливий.
+    const identity = CONFIG.IDENTITY_CHECK ? loadIdentity() : null;
     await FaceMonitor.load();
     state.faceModel = "ready";
+    await identity;
     status.textContent = "Модель ШІ готова ✓";
   } catch (e) {
     console.error("Не вдалося завантажити модель", e);
@@ -187,6 +192,15 @@ async function prepareFaceModel() {
     btn.textContent = "Почати тест";
   }
   btn.disabled = false;
+}
+
+async function loadIdentity() {
+  const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error("повільний інтернет")), 30000));
+  try {
+    await Promise.race([Identity.load(), timeout]);
+  } catch (e) {
+    console.error("Порівняння облич недоступне", e);
+  }
 }
 
 $("btn-calibrate").addEventListener("click", async () => {
@@ -213,6 +227,7 @@ $("btn-calibrate").addEventListener("click", async () => {
   // Погляд.
   if (state.faceModel === "ready") {
     state.calibration = await Calibration.run($("camera"), $("calib-dot"), $("calib-msg"));
+    if (CONFIG.STUDENT_PHOTO || CONFIG.IDENTITY_CHECK) await Identity.enroll($("camera"), $("calib-msg"));
   }
 
   beginExam(fullscreenOk);
@@ -272,6 +287,7 @@ function beginExam(fullscreenOk) {
       setStatus("st-face", face === "ok");
       setStatus("st-gaze", gaze === null ? null : gaze === "ok");
     };
+    startIdentity();
     const debugEl = CONFIG.SHOW_DEBUG ? $("face-debug") : null;
     if (debugEl) debugEl.hidden = false;
     FaceMonitor.start($("camera"), calib, {
@@ -284,6 +300,7 @@ function beginExam(fullscreenOk) {
     }
     $("st-face").classList.add("soon");
     $("st-gaze").classList.add("soon");
+    $("st-person").classList.add("soon");
   }
 
   // --- Мікрофон ---
@@ -302,6 +319,24 @@ function beginExam(fullscreenOk) {
     $("st-voice").classList.add("soon");
     $("mic-meter").hidden = true;
   }
+}
+
+// Перевірка, що перед камерою та сама людина, що й після калібрування.
+function startIdentity() {
+  if (!CONFIG.IDENTITY_CHECK) {
+    $("st-person").hidden = true;
+    return;
+  }
+  if (!Identity.reference) {
+    Logger.log("IDENTITY_UNAVAILABLE", "Не вдалося запам'ятати обличчя — особу не перевіряємо", "warning");
+    $("st-person").classList.add("soon");
+    return;
+  }
+  Logger.log("IDENTITY_READY", "Обличчя учня запам'ятовано", "info");
+  Identity.onStatus = (same) => setStatus("st-person", same);
+  Identity.onStatus(true);
+  FaceMonitor.onMeasure = (m) => Identity.check($("camera"), m);
+  Identity.start();
 }
 
 $("btn-refullscreen").addEventListener("click", async () => {
@@ -323,6 +358,7 @@ $("btn-finish").addEventListener("click", () => {
 function finishExam() {
   AudioMonitor.stop();   // першим: щоб епізод голосу ще міг перевірити рух губ
   FaceMonitor.stop();
+  Identity.stop();
   BrowserMonitor.stop();
   clearInterval(state.timerId);
   Logger.log("EXAM_END", "Тест завершено", "info");
@@ -351,6 +387,7 @@ function buildSummary() {
     gazeAwayMs: Logger.totalDuration("GAZE_RETURNED"),
     noFace: Logger.count("NO_FACE"),
     multipleFaces: Logger.count("MULTIPLE_FACES"),
+    differentPerson: Logger.count("DIFFERENT_PERSON"),
     voice: Logger.count("VOICE"),
     voiceMs: Logger.totalDuration("VOICE_END"),
     otherSpeaker: Logger.events.filter((e) => e.type === "VOICE_END" && e.speaker === "other").length,
@@ -532,6 +569,7 @@ $("btn-download").addEventListener("click", () => {
       episodes: state.risk.episodes,
     },
     summary: buildSummary(),
+    identity: Identity.summary(),   // без фото: вони є лише в адмінці
     ai: state.ai || null,
     calibration: state.calibration,
     events: Logger.events,

@@ -108,6 +108,7 @@ const FaceMonitor = {
   rafId: null,
   lastTick: 0,
   _lastTs: 0,
+  onMeasure: () => {},  // (вимірювання) — для перевірки особи (js/identity.js)
   onStatus: () => {},   // ({ face: "ok"|"none"|"many", gaze: "ok"|"away"|null })
 
   // ---------- Завантаження моделі ----------
@@ -250,6 +251,7 @@ const FaceMonitor = {
     if (!m) return;
 
     this.rememberMouth(m);
+    this.onMeasure(m);
     const g = m.faces > 0 ? this.gazeState(m) : null;
 
     this.cond.noFace.update(m.faces === 0);

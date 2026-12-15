@@ -39,6 +39,9 @@ const Risk = {
         case "SINGLE_FACE":
           add("MULTI_FACE", e.t - d, e.t);
           break;
+        case "DIFFERENT_PERSON_END":
+          add("OTHER_PERSON", e.t - d, e.t);
+          break;
         case "VOICE_END":
           add(e.speaker === "student" ? "VOICE_STUDENT" : e.speaker === "other" ? "VOICE_OTHER" : "VOICE_UNKNOWN",
             e.t - d, e.t);
@@ -64,10 +67,12 @@ const Risk = {
     const open = {
       TAB_HIDDEN: "TAB", WINDOW_BLUR: "APP", GAZE_AWAY: "GAZE",
       NO_FACE: "NO_FACE", MULTIPLE_FACES: "MULTI_FACE", VOICE: "VOICE_UNKNOWN",
+      DIFFERENT_PERSON: "OTHER_PERSON",
     };
     const closing = {
       TAB_HIDDEN: "RETURNED", WINDOW_BLUR: "RETURNED", GAZE_AWAY: "GAZE_RETURNED",
       NO_FACE: "FACE_RETURNED", MULTIPLE_FACES: "SINGLE_FACE", VOICE: "VOICE_END",
+      DIFFERENT_PERSON: "DIFFERENT_PERSON_END",
     };
     for (const type of Object.keys(open)) {
       const lastStart = events.filter((e) => e.type === type).pop();
@@ -76,7 +81,8 @@ const Risk = {
       if (!closed) {
         // Відлік тривалості — від справжнього початку стану (подія пишеться із затримкою).
         const delay = { GAZE_AWAY: CONFIG.LOOK_AWAY_MS, NO_FACE: CONFIG.NO_FACE_MS,
-          MULTIPLE_FACES: CONFIG.MULTI_FACE_MS, VOICE: CONFIG.VOICE_MS }[type] || CONFIG.AWAY_IGNORE_MS;
+          MULTIPLE_FACES: CONFIG.MULTI_FACE_MS, VOICE: CONFIG.VOICE_MS,
+          DIFFERENT_PERSON: CONFIG.IDENTITY_RECHECK_MS * CONFIG.IDENTITY_MISMATCHES }[type] || CONFIG.AWAY_IGNORE_MS;
         add(open[type], lastStart.t - delay, now, { ongoing: true });
       }
     }

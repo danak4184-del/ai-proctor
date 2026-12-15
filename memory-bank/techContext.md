@@ -47,6 +47,7 @@ js/camera.js        getUserMedia (камера + мікрофон)
 js/browser-monitor.js  вкладки, фокус, повноекранний режим
 js/face-monitor.js  MediaPipe: обличчя, голова, очі, рот
 js/audio-monitor.js детекція голосу, хто говорить
+js/identity.js      фото учня, порівняння облич (face-api)
 js/calibration.js   5 точок + тиша
 js/risk.js          ризик-бал, моменти
 js/timeline.js      SVG шкала часу
@@ -55,7 +56,7 @@ js/results.js       надсилання результату вчителю (/a
 js/ai-analysis.js   запит «другої думки» ШІ (через /api/ai/analyze)
 admin.html, js/admin.js  адмінка: токени, вартість, перемикач ШІ
 cloud/worker.js     версія server.py для Cloudflare (+ wrangler.jsonc, .assetsignore, _headers)
-server.py           статичні файли + /api/settings, /api/ai/analyze, /api/results, /api/admin/{usage,settings,results,results/delete}
+server.py           статичні файли + /api/settings, /api/ai/analyze, /api/results, /api/admin/{usage,settings,results,results/delete,photo}
 .env                OPENAI_API_KEY, OPENAI_MODEL, ADMIN_PASSWORD (не в git, сервер не віддає)
 ```
 
